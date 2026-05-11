@@ -1,0 +1,32 @@
+{
+  "output": {
+    "path": "out/count_up.mov",
+    "format": "prores4444",
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "duration": 3.0
+  },
+  "value": {
+    "keyframes": [
+      { "t": 0.0, "v": 0,    "ease": "out_expo" },
+      { "t": 2.5, "v": 10000, "ease": "linear" },
+      { "t": 3.0, "v": 10000, "ease": "linear" }
+    ],
+    "jitter": { "amount": 0, "freq": 30 },
+    "format": { "thousands": ",", "prefix": "", "suffix": "" }
+  },
+  "style": {
+    "font": "fonts/Inter-Bold.ttf",
+    "size": 200,
+    "color": "#FFFFFF",
+    "align": "center",
+    "position": [0.5, 0.5],
+    "position_mode": "ratio"
+  },
+  "effects": {
+    "glow": { "enabled": false, "radius": 0, "intensity": 0 },
+    "shake": { "enabled": false, "amount": 0, "freq": 10 },
+    "blur":  { "enabled": false, "radius": 0 }
+  }
+}

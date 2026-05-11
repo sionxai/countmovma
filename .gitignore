@@ -1,0 +1,38 @@
+# Python cache/build
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env
+
+# pytest/check tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editors / tools
+.vscode/
+.idea/
+*.swp
+.claude/
+
+# countmov output
+out/
+
+# Temporary files
+*.log
+*.tmp

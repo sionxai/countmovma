@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>countmov — 숫자 애니메이션 생성기</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d0f1a;
+      --surface:  #161929;
+      --surface2: #1e2235;
+      --surface3: #252a42;
+      --border:   #2e3456;
+      --accent:   #6c63ff;
+      --accent-h: #8b84ff;
+      --green:    #00e5a0;
+      --red:      #ff6584;
+      --yellow:   #ffd166;
+      --text:     #e8eaf6;
+      --text2:    #7b82b0;
+      --text3:    #4a5080;
+      --radius:   12px;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── 헤더 ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .logo {
+      font-size: 17px; font-weight: 800; letter-spacing: -0.5px;
+      background: linear-gradient(135deg, var(--accent), var(--red));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .logo span { font-weight: 300; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .badge {
+      border-radius: 20px; padding: 3px 10px; font-size: 11px;
+    }
+    .badge-hint { background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.3); color: var(--accent-h); }
+    .badge-ver  { background: var(--surface2); border: 1px solid var(--border); color: var(--text2); }
+
+    /* ── 레이아웃 ── */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* ── 사이드바 ── */
+    .sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sidebar::-webkit-scrollbar { width: 3px; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── 패널 ── */
+    .panel { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .panel-header {
+      padding: 9px 12px; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 1px; color: var(--text2);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 7px;
+      cursor: pointer; user-select: none;
+    }
+    .panel-header .chev { margin-left: auto; font-size: 8px; transition: transform 0.2s; }
+    .panel-header.collapsed .chev { transform: rotate(-90deg); }
+    .panel-body { padding: 10px 12px; }
+    .panel-body.hidden { display: none; }
+
+    /* ── 폼 ── */
+    .fr { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+    .fr:last-child { margin-bottom: 0; }
+    label.lbl { font-size: 11px; color: var(--text2); min-width: 60px; flex-shrink: 0; }
+    input[type="text"], input[type="number"], select {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); padding: 5px 8px;
+      font-size: 12px; width: 100%; outline: none; transition: border-color 0.15s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    input[type="color"] {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; width: 30px; height: 26px; padding: 2px;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .ig { display: flex; gap: 4px; width: 100%; }
+    .ig input { flex: 1; }
+    .unit {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 7px; font-size: 11px; color: var(--text2); white-space: nowrap;
+    }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+    .toggle-lbl { font-size: 11px; color: var(--text2); }
+    .toggle { position: relative; width: 30px; height: 16px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .tslider { position: absolute; inset: 0; background: var(--border); border-radius: 16px; cursor: pointer; transition: background 0.2s; }
+    .tslider::before { content: ''; position: absolute; width: 10px; height: 10px; background: white; border-radius: 50%; left: 3px; top: 3px; transition: transform 0.2s; }
+    .toggle input:checked + .tslider { background: var(--accent); }
+    .toggle input:checked + .tslider::before { transform: translateX(14px); }
+
+    /* ── 프리셋 ── */
+    .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .preset-btn {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+      color: var(--text); padding: 8px 5px; font-size: 11px; cursor: pointer;
+      text-align: center; transition: all 0.15s;
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(108,99,255,0.07); }
+    .preset-btn .pi { font-size: 15px; display: block; margin-bottom: 2px; }
+
+    /* ── 키프레임 목록 ── */
+    .kf-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 7px; }
+    .kf-item {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 9px; transition: border-color 0.15s;
+    }
+    .kf-item.active { border-color: var(--red); }
+    .kf-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 4px; align-items: center; }
+    .kf-col-lbl { font-size: 9px; color: var(--text3); text-align: center; margin-bottom: 2px; }
+    .kf-inp {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 5px; color: var(--text); padding: 4px 5px;
+      font-size: 12px; width: 100%; text-align: center; outline: none;
+    }
+    .kf-inp:focus { border-color: var(--accent); }
+    .kf-ease { margin-top: 5px; }
+    .kf-ease select { font-size: 11px; padding: 3px 6px; }
+    .kf-del {
+      background: none; border: none; color: var(--text3);
+      cursor: pointer; font-size: 14px; padding: 2px; border-radius: 4px; transition: all 0.15s; line-height: 1;
+    }
+    .kf-del:hover { color: var(--red); background: rgba(255,101,132,0.1); }
+    .kf-add-btn {
+      width: 100%; padding: 6px; background: none; border: 1px dashed var(--border);
+      border-radius: 6px; color: var(--text2); font-size: 12px; cursor: pointer; transition: all 0.15s;
+    }
+    .kf-add-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(108,99,255,0.05); }
+
+    /* ── 메인 영역 ── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    /* ── 미리보기 ── */
+    .preview-strip {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+    .preview-num {
+      font-size: 46px; font-weight: 900; letter-spacing: -2px;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(135deg, #fff 40%, #a0a8ff);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      min-width: 220px; text-align: right;
+    }
+    .preview-right { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+    .preview-ctrl { display: flex; align-items: center; gap: 9px; }
+    .play-btn {
+      background: var(--accent); border: none; border-radius: 50%;
+      width: 28px; height: 28px; color: white; font-size: 11px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: opacity 0.15s;
+    }
+    .play-btn:hover { opacity: 0.85; }
+    .prv-slider {
+      flex: 1; -webkit-appearance: none; height: 3px;
+      background: var(--border); border-radius: 2px; outline: none; cursor: pointer;
+    }
+    .prv-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px;
+      background: var(--accent); border-radius: 50%; cursor: pointer;
+    }
+    .prv-time { font-size: 11px; color: var(--text2); min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+    .prv-info { display: flex; gap: 10px; }
+    .chip {
+      font-size: 11px; color: var(--text2);
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 5px; padding: 2px 7px;
+    }
+    .chip span { color: var(--text); font-weight: 600; }
+
+    /* ── 타임라인 편집기 ── */
+    .tl-editor {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 16px;
+      gap: 8px;
+      min-height: 0;
+    }
+    .tl-toolbar {
+      display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    }
+    .tl-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text2); }
+    .tl-hint { font-size: 10px; color: var(--text3); }
+    .tl-btn {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text2); padding: 4px 9px;
+      font-size: 11px; cursor: pointer; transition: all 0.15s;
+    }
+    .tl-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .tl-btn.on { background: rgba(108,99,255,0.15); border-color: var(--accent); color: var(--accent); }
+
+    /* 캔버스 래퍼 - 핵심: flex:1 + min-height:0 */
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--surface);
+    }
+    #tl-canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      cursor: crosshair;
+    }
+    #tl-canvas.drag { cursor: grabbing !important; }
+    #tl-canvas.hover { cursor: grab !important; }
+
+    /* X축 스크롤바 */
+    .scroll-x {
+      width: 100%; height: 14px;
+      -webkit-appearance: none; appearance: none;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 7px; margin-top: 4px; cursor: pointer;
+    }
+    .scroll-x::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 60px; height: 10px;
+      background: var(--accent); border-radius: 5px; cursor: grab;
+    }
+
+    /* Y축 스크롤바 (세로) */
+    .scroll-y {
+      width: 14px; height: 100%;
+      -webkit-appearance: slider-vertical; appearance: auto;
+      writing-mode: vertical-lr; direction: rtl;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 7px; margin-left: 4px; cursor: pointer;
+    }
+    .scroll-y::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 10px; height: 60px;
+      background: var(--accent); border-radius: 5px; cursor: grab;
+    }
+
+    /* ── 렌더 바 ── */
+    .render-bar {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 10px 16px; display: flex; align-items: center; gap: 9px; flex-shrink: 0;
+    }
+    .fmt-sel {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); padding: 8px 11px;
+      font-size: 12px; cursor: pointer; outline: none;
+    }
+    .render-btn {
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      border: none; border-radius: 8px; color: white; font-size: 13px; font-weight: 700;
+      padding: 9px 22px; cursor: pointer; transition: opacity 0.15s, transform 0.1s; white-space: nowrap;
+    }
+    .render-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .render-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .prog-wrap { flex: 1; display: none; flex-direction: column; gap: 3px; }
+    .prog-wrap.vis { display: flex; }
+    .prog-bg { background: var(--border); border-radius: 3px; height: 5px; overflow: hidden; }
+    .prog-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); border-radius: 3px; transition: width 0.3s; width: 0%; }
+    .prog-txt { font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }
+    .dl-btn {
+      background: var(--green); border: none; border-radius: 8px;
+      color: #0d0f1a; font-size: 13px; font-weight: 700;
+      padding: 9px 18px; cursor: pointer; text-decoration: none;
+      display: none; align-items: center; gap: 5px; transition: opacity 0.15s;
+    }
+    .dl-btn:hover { opacity: 0.85; }
+    .dl-btn.vis { display: flex; }
+
+    /* ── 컨텍스트 메뉴 ── */
+    .ctx {
+      position: fixed; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px; z-index: 500; display: none;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.5); min-width: 150px;
+    }
+    .ctx.show { display: block; }
+    .ctx-item {
+      padding: 6px 11px; font-size: 12px; border-radius: 5px;
+      cursor: pointer; transition: background 0.1s; display: flex; align-items: center; gap: 7px;
+    }
+    .ctx-item:hover { background: var(--surface3); }
+    .ctx-item.danger { color: var(--red); }
+    .ctx-item.danger:hover { background: rgba(255,101,132,0.1); }
+    .ctx-sep { height: 1px; background: var(--border); margin: 3px 0; }
+
+    /* ── 이징 팝업 ── */
+    .ease-pop {
+      position: fixed; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 9px; z-index: 600; display: none;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.5); width: 210px;
+    }
+    .ease-pop.show { display: block; }
+    .ease-pop-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text2); margin-bottom: 7px; padding: 0 3px; }
+    .ease-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+    .ease-opt {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+      padding: 4px 7px; font-size: 11px; color: var(--text2); cursor: pointer;
+      transition: all 0.12s; text-align: center;
+    }
+    .ease-opt:hover { border-color: var(--accent); color: var(--accent); }
+    .ease-opt.sel { background: rgba(108,99,255,0.15); border-color: var(--accent); color: var(--accent-h); }
+
+    /* ── 버전 표시 (좌측 하단 고정) ── */
+    .version-fixed {
+      position: fixed;
+      bottom: 16px;
+      left: 20px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text2);
+      z-index: 700;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.3s;
+    }
+    .version-fixed.bumped {
+      border-color: var(--accent);
+    }
+    .version-fixed .ver-num {
+      color: var(--accent-h);
+    }
+
+    /* ── 값 변경 팝업 (버전 위) ── */
+    .val-popup {
+      position: fixed;
+      bottom: 56px;
+      left: 20px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 800;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.18s, transform 0.18s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+      max-width: 320px;
+    }
+    .val-popup.show { opacity: 1; transform: translateY(0); }
+    .val-popup .vp-old { color: var(--text2); }
+    .val-popup .vp-arrow { color: var(--text3); font-size: 11px; }
+    .val-popup .vp-new { color: var(--green); }
+    .val-popup .vp-label { font-size: 10px; color: var(--text3); margin-left: 4px; }
+
+    /* ── 토스트 ── */
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 14px; font-size: 12px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.4);
+      transform: translateY(50px); opacity: 0;
+      transition: all 0.22s; z-index: 999; max-width: 280px;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.err { border-color: var(--red); color: var(--red); }
+    .toast.ok  { border-color: var(--green); color: var(--green); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">count<span>mov</span></div>
+  <div class="header-right">
+    <div class="badge badge-hint">그래프 드래그로 키프레임 편집</div>
+    <div class="badge badge-ver">v0.1.0</div>
+  </div>
+</header>
+
+<div class="workspace">
+
+  <!-- 사이드바 -->
+  <aside class="sidebar">
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>⚡</span> 프리셋 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="preset-grid" id="preset-grid"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>🎬</span> 출력 설정 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="fr"><label class="lbl">해상도</label><div class="ig"><input type="number" id="out-w" value="1920" min="1"/><span class="unit">×</span><input type="number" id="out-h" value="1080" min="1"/></div></div>
+        <div class="fr"><label class="lbl">FPS</label><input type="number" id="out-fps" value="60" min="1" max="240"/></div>
+        <div class="fr"><label class="lbl">길이(초)</label><input type="number" id="out-dur" value="4.0" min="0.1" step="0.1" oninput="onDurChange()"/></div>
+        <div class="fr"><label class="lbl">배경</label>
+          <select id="out-bg" onchange="onBgChange(this)">
+            <option value="">투명 (알파)</option><option value="#000000">검정</option>
+            <option value="#FFFFFF">흰색</option><option value="custom">직접 입력</option>
+          </select>
+          <input type="color" id="out-bg-col" value="#000000" style="display:none"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>🎯</span> 키프레임 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="kf-list" id="kf-list"></div>
+        <button class="kf-add-btn" onclick="addKf()">+ 키프레임 추가</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>🔢</span> 숫자 포맷 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="fr"><label class="lbl">천단위</label><select id="fmt-th"><option value=",">, (콤마)</option><option value=".">. (점)</option><option value=" "> (공백)</option><option value="">없음</option></select></div>
+        <div class="fr"><label class="lbl">접두사</label><input type="text" id="fmt-pre" placeholder="예: $"/></div>
+        <div class="fr"><label class="lbl">접미사</label><input type="text" id="fmt-suf" placeholder="예: %"/></div>
+        <div class="fr"><label class="lbl">소수점</label><input type="number" id="fmt-dec" value="0" min="0" max="6"/></div>
+        <div class="fr"><label class="lbl">떨림(±)</label><input type="number" id="jitter" value="0" min="0" step="1"/></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>🎨</span> 스타일 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="fr"><label class="lbl">폰트 크기</label><div class="ig"><input type="number" id="st-size" value="200" min="1"/><span class="unit">px</span></div></div>
+        <div class="fr"><label class="lbl">색상</label>
+          <input type="color" id="st-col" value="#ffffff" oninput="document.getElementById('st-col-hex').value=this.value.toUpperCase()"/>
+          <input type="text" id="st-col-hex" value="#FFFFFF" style="flex:1" oninput="syncCol(this.value)"/>
+        </div>
+        <div class="fr"><label class="lbl">정렬</label><select id="st-align"><option value="center">가운데</option><option value="left">왼쪽</option><option value="right">오른쪽</option></select></div>
+        <div class="fr"><label class="lbl">위치 X</label><div class="ig"><input type="number" id="st-px" value="0.5" min="0" max="1" step="0.01"/><span class="unit">비율</span></div></div>
+        <div class="fr"><label class="lbl">위치 Y</label><div class="ig"><input type="number" id="st-py" value="0.5" min="0" max="1" step="0.01"/><span class="unit">비율</span></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" onclick="togglePanel(this)"><span>✨</span> 이펙트 <span class="chev">▼</span></div>
+      <div class="panel-body">
+        <div class="toggle-row"><span class="toggle-lbl">글로우</span><label class="toggle"><input type="checkbox" id="fx-glow" onchange="toggleFx('glow',this.checked)"/><span class="tslider"></span></label></div>
+        <div id="fx-glow-o" style="display:none;margin-bottom:7px">
+          <div class="fr"><label class="lbl">반경</label><input type="number" id="fx-glow-r" value="12" min="0"/></div>
+          <div class="fr"><label class="lbl">강도</label><input type="number" id="fx-glow-i" value="0.6" min="0" max="1" step="0.1"/></div>
+        </div>
+        <div class="toggle-row"><span class="toggle-lbl">쉐이크</span><label class="toggle"><input type="checkbox" id="fx-shake" onchange="toggleFx('shake',this.checked)"/><span class="tslider"></span></label></div>
+        <div id="fx-shake-o" style="display:none;margin-bottom:7px">
+          <div class="fr"><label class="lbl">강도</label><input type="number" id="fx-shake-a" value="5" min="0"/></div>
+          <div class="fr"><label class="lbl">주파수</label><input type="number" id="fx-shake-f" value="10" min="1"/></div>
+        </div>
+        <div class="toggle-row"><span class="toggle-lbl">블러</span><label class="toggle"><input type="checkbox" id="fx-blur" onchange="toggleFx('blur',this.checked)"/><span class="tslider"></span></label></div>
+        <div id="fx-blur-o" style="display:none">
+          <div class="fr"><label class="lbl">반경</label><input type="number" id="fx-blur-r" value="2" min="0" step="0.5"/></div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- 메인 -->
+  <main class="main">
+
+    <!-- 미리보기 -->
+    <div class="preview-strip">
+      <div class="preview-num" id="prv-num">0</div>
+      <div class="preview-right">
+        <div class="preview-ctrl">
+          <button class="play-btn" id="play-btn" onclick="togglePlay()">▶</button>
+          <input type="range" class="prv-slider" id="prv-slider" min="0" max="1000" value="0" oninput="onSlider(+this.value)"/>
+          <span class="prv-time" id="prv-time">0.00s</span>
+        </div>
+        <div class="prv-info">
+          <div class="chip">키프레임 <span id="info-kfc">3</span>개</div>
+          <div class="chip">길이 <span id="info-dur">4.0</span>s</div>
+          <div class="chip">이징 14종</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 타임라인 편집기 -->
+    <div class="tl-editor">
+      <div class="tl-toolbar">
+        <span class="tl-title">타임라인 편집기</span>
+        <span class="tl-hint">· 점 드래그 · 빈 곳 드래그=이동 · ⌘/Ctrl+클릭=추가 · 휠=줌 · 우클릭=옵션</span>
+        <button class="tl-btn" id="snap-btn" onclick="toggleSnap()" style="margin-left:auto">스냅 OFF</button>
+        <button class="tl-btn" onclick="resetView()">뷰 리셋</button>
+      </div>
+      <div style="display:flex; flex:1; min-height:0;">
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="tl-canvas"></canvas>
+        </div>
+        <!-- Y축 스크롤바 -->
+        <input type="range" id="scroll-y" class="scroll-y" orient="vertical" min="0" max="1000" value="500">
+      </div>
+      <!-- X축 스크롤바 -->
+      <input type="range" id="scroll-x" class="scroll-x" min="0" max="1000" value="0">
+    </div>
+
+    <!-- 렌더 바 -->
+    <div class="render-bar">
+      <select class="fmt-sel" id="render-fmt">
+        <option value="prores4444">ProRes 4444 (.mov)</option>
+        <option value="h264">H.264 (.mp4)</option>
+        <option value="png_sequence">PNG 시퀀스</option>
+      </select>
+      <button class="render-btn" id="render-btn" onclick="startRender()">▶ 렌더링 시작</button>
+      <div class="prog-wrap" id="prog-wrap">
+        <div class="prog-bg"><div class="prog-fill" id="prog-fill"></div></div>
+        <div class="prog-txt" id="prog-txt">준비 중...</div>
+      </div>
+      <a class="dl-btn" id="dl-btn" href="#" download>⬇ 다운로드</a>
+    </div>
+
+  </main>
+</div>
+
+<!-- 컨텍스트 메뉴 -->
+<div class="ctx" id="ctx">
+  <div class="ctx-item" onclick="ctxEase()">🎢 이징 변경</div>
+  <div class="ctx-item" onclick="ctxPause()">⏸ 멈춤 설정</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" onclick="ctxDel()">🗑 삭제</div>
+</div>
+
+<!-- 이징 팝업 -->
+<div class="ease-pop" id="ease-pop">
+  <div class="ease-pop-title">이징 선택</div>
+  <div class="ease-grid" id="ease-grid"></div>
+</div>
+
+<!-- 값 변경 팝업 -->
+<div class="val-popup" id="val-popup">
+  <span class="vp-old" id="vp-old"></span>
+  <span class="vp-arrow">→</span>
+  <span class="vp-new" id="vp-new"></span>
+  <span class="vp-label" id="vp-label"></span>
+</div>
+
+<!-- 버전 표시 (좌측 하단 고정) -->
+<div class="version-fixed" id="version-fixed">
+  <span>v</span><span class="ver-num" id="ver-num">1.1</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// 전역 상태
+// ═══════════════════════════════════════════════════════════════
+let easings = [];
+let prvPts  = [];
+let playTmr = null;
+
+// 이징 한글 설명
+const EASE_KR = {
+  linear:       '등속',
+  in_quad:      '천천히 시작',
+  out_quad:     '천천히 끝',
+  in_out_quad:  '부드럽게',
+  in_cubic:     '느리게 시작',
+  out_cubic:    '느리게 끝',
+  in_out_cubic: '부드럽게(강)',
+  in_expo:      '폭발 시작',
+  out_expo:     '폭발 끝',
+  in_out_expo:  '폭발 양쪽',
+  in_back:      '뒤로 당겼다 출발',
+  out_back:     '지나쳤다 복귀',
+  out_bounce:   '통통 튀기',
+  out_elastic:  '탄성 흔들림',
+};
+function easeLabel(e) { return EASE_KR[e] ? `${e} (${EASE_KR[e]})` : e; }
+
+let KF = [
+  { t: 0.0, v: 0,     ease: 'out_expo', pause: 0 },
+  { t: 2.5, v: 10000, ease: 'linear',   pause: 0 },
+  { t: 3.0, v: 10000, ease: 'linear',   pause: 0 },
+];
+
+// 타임라인 상태 (함수 아님 - 순수 데이터)
+const S = {
+  // 뷰 범위
+  tMin: 0, tMax: 4.4,
+  vMinOverride: null, vMaxOverride: null,
+  // 드래그
+  dragging: false,
+  dragIdx: -1,
+  dragMode: 'none',   // 'kf' | 'playhead' | 'pan'
+  // 드래그 시작 시 이전 값 (팝업용)
+  dragStartT: 0,
+  dragStartV: 0,
+  // 패닝 시작 좌표
+  panStartX: 0, panStartY: 0,
+  panStartTMin: 0, panStartTMax: 0,
+  panStartVMin: 0, panStartVMax: 0,
+  // 호버
+  hoverIdx: -1,
+  // 재생헤드
+  phT: 0,
+  // 스냅
+  snap: false,
+  // 컨텍스트 메뉴용
+  ctxIdx: -1,
+  // 값 팝업 타이머
+  vpTimer: null,
+};
+
+// ═══════════════════════════════════════════════════════════════
+// 초기화
+// ═══════════════════════════════════════════════════════════════
+async function init() {
+  const [ea, pr] = await Promise.all([
+    fetch('/api/easings').then(r => r.json()),
+    fetch('/api/presets').then(r => r.json()),
+  ]);
+  easings = ea;
+  renderPresets(pr);
+  buildEaseGrid();
+  initCanvas();
+  renderKfList();
+  await updatePreview();
+
+  // 사이드바 입력 변경 감지
+  document.querySelectorAll('input, select').forEach(el => {
+    el.addEventListener('change', () => { bumpVersion(); debouncedPreview(); });
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#ctx')) hideCtx();
+    if (!e.target.closest('#ease-pop') && !e.target.closest('#ctx')) hideEasePop();
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 캔버스
+// ═══════════════════════════════════════════════════════════════
+let CANVAS, CTX;
+
+function initCanvas() {
+  CANVAS = document.getElementById('tl-canvas');
+  CTX = CANVAS.getContext('2d');
+
+  // 초기 사이즈 설정
+  fitCanvas();
+
+  // 리사이즈 감지
+  new ResizeObserver(() => { fitCanvas(); draw(); }).observe(document.getElementById('canvas-wrap'));
+
+  CANVAS.addEventListener('mousedown',   onMD);
+  CANVAS.addEventListener('mousemove',   onMM);
+  CANVAS.addEventListener('mouseup',     onMU);
+  CANVAS.addEventListener('mouseleave',  onML);
+  CANVAS.addEventListener('dblclick',    onDbl);
+  CANVAS.addEventListener('contextmenu', onRC);
+  CANVAS.addEventListener('wheel',       onWheel, { passive: false });
+
+  // 스크롤바 이벤트
+  document.getElementById('scroll-x').addEventListener('input', onScrollX);
+  document.getElementById('scroll-y').addEventListener('input', onScrollY);
+}
+
+function fitCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  // DPR 대응: 물리 픽셀로 설정, CSS 크기는 100%/100%
+  const dpr = window.devicePixelRatio || 1;
+  CANVAS.width  = Math.round(W * dpr);
+  CANVAS.height = Math.round(H * dpr);
+  CTX.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 논리 크기 저장
+  CANVAS._W = W;
+  CANVAS._H = H;
+}
+
+// 논리 픽셀 크기 (DPR 무관)
+function cW() { return CANVAS._W || CANVAS.clientWidth; }
+function cH() { return CANVAS._H || CANVAS.clientHeight; }
+
+// ═══════════════════════════════════════════════════════════════
+// 좌표 변환 (논리 픽셀 기준)
+// ═══════════════════════════════════════════════════════════════
+const PAD = { top: 28, right: 28, bottom: 36, left: 58 };
+
+function pW() { return cW() - PAD.left - PAD.right; }
+function pH() { return cH() - PAD.top  - PAD.bottom; }
+
+function vRange() {
+  if (S.vMinOverride !== null && S.vMaxOverride !== null) {
+    return { vMin: S.vMinOverride, vMax: S.vMaxOverride };
+  }
+  let mn = Infinity, mx = -Infinity;
+  KF.forEach(k => { mn = Math.min(mn, k.v); mx = Math.max(mx, k.v); });
+  if (prvPts.length) prvPts.forEach(p => { mn = Math.min(mn, p.v); mx = Math.max(mx, p.v); });
+  if (mn === mx) { mn -= 100; mx += 100; }
+  const pad = (mx - mn) * 0.13;
+  return { vMin: mn - pad, vMax: mx + pad };
+}
+
+function tToX(t) { return PAD.left + (t - S.tMin) / (S.tMax - S.tMin) * pW(); }
+function vToY(v) {
+  const { vMin, vMax } = vRange();
+  return PAD.top + (1 - (v - vMin) / (vMax - vMin)) * pH();
+}
+function xToT(x) { return S.tMin + (x - PAD.left) / pW() * (S.tMax - S.tMin); }
+function yToV(y) {
+  const { vMin, vMax } = vRange();
+  return vMin + (1 - (y - PAD.top) / pH()) * (vMax - vMin);
+}
+
+// 마우스 좌표 → 캔버스 논리 좌표
+function mPos(e) {
+  const r = CANVAS.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left),
+    y: (e.clientY - r.top),
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 히트 테스트
+// ═══════════════════════════════════════════════════════════════
+function hitKf(mx, my) {
+  // 가장 가까운 키프레임 찾기 (반경 14px)
+  let best = -1, bestD = 14;
+  for (let i = 0; i < KF.length; i++) {
+    const x = tToX(KF[i].t);
+    const y = vToY(KF[i].v);
+    const d = Math.sqrt((mx - x) ** 2 + (my - y) ** 2);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+function hitPH(mx, my) {
+  const px = tToX(S.phT);
+  return Math.abs(mx - px) <= 8 && my <= PAD.top + 12;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 마우스 이벤트
+// ═══════════════════════════════════════════════════════════════
+function onMD(e) {
+  if (e.button !== 0) return;
+  const { x, y } = mPos(e);
+  hideCtx(); hideEasePop();
+
+  // Ctrl/Cmd + 클릭 = 새 키프레임 추가
+  if (e.ctrlKey || e.metaKey) {
+    if (x < PAD.left || x > PAD.left + pW()) return;
+    if (y < PAD.top  || y > PAD.top  + pH()) return;
+    const nt = Math.round(xToT(x) * 100) / 100;
+    const nv = Math.round(yToV(y));
+    const dur = +document.getElementById('out-dur').value || 4;
+    if (nt < 0 || nt > dur) return;
+    KF.push({ t: nt, v: nv, ease: 'out_expo', pause: 0 });
+    KF.sort((a, b) => a.t - b.t);
+    bumpVersion();
+    renderKfList(); updatePreview();
+    showToast(`키프레임 추가: t=${nt}s, v=${Math.round(nv)}`, 'ok');
+    draw(); return;
+  }
+
+  // 재생헤드 드래그
+  if (hitPH(x, y)) {
+    S.dragging = true; S.dragMode = 'playhead';
+    CANVAS.classList.add('drag'); return;
+  }
+
+  // 키프레임 드래그
+  const idx = hitKf(x, y);
+  if (idx >= 0) {
+    S.dragging = true; S.dragIdx = idx; S.dragMode = 'kf';
+    S.dragStartT = KF[idx].t;
+    S.dragStartV = KF[idx].v;
+    CANVAS.classList.add('drag');
+    e.preventDefault(); return;
+  }
+
+  // 빈 곳 클릭 = 패닝 (이동)
+  if (x >= PAD.left && x <= PAD.left + pW() && y >= PAD.top && y <= PAD.top + pH()) {
+    S.dragging = true; S.dragMode = 'pan';
+    S.panStartX = x; S.panStartY = y;
+    S.panStartTMin = S.tMin; S.panStartTMax = S.tMax;
+    const { vMin, vMax } = vRange();
+    S.panStartVMin = vMin; S.panStartVMax = vMax;
+    CANVAS.style.cursor = 'grabbing';
+    e.preventDefault();
+  }
+}
+
+function onMM(e) {
+  const { x, y } = mPos(e);
+
+  if (S.dragging) {
+    // 재생헤드
+    if (S.dragMode === 'playhead') {
+      const t = Math.max(S.tMin, Math.min(S.tMax, xToT(x)));
+      S.phT = t;
+      syncPlayhead(t);
+      draw(); return;
+    }
+
+    // 키프레임 드래그
+    if (S.dragMode === 'kf' && S.dragIdx >= 0) {
+      const dur = +document.getElementById('out-dur').value || 4;
+      let nt = xToT(x);
+      let nv = yToV(y);
+
+      if (S.snap) {
+        nt = Math.round(nt / 0.1) * 0.1;
+        const { vMin, vMax } = vRange();
+        const step = niceStep((vMax - vMin) / 10);
+        nv = Math.round(nv / step) * step;
+      }
+
+      nt = Math.max(0, Math.min(dur, Math.round(nt * 1000) / 1000));
+      nv = Math.round(nv * 10) / 10;
+
+      const prevV = KF[S.dragIdx].v;
+      const prevT = KF[S.dragIdx].t;
+
+      KF[S.dragIdx].t = nt;
+      KF[S.dragIdx].v = nv;
+
+      if (Math.abs(nv - prevV) > 0.05 || Math.abs(nt - prevT) > 0.005) {
+        showValPopup(S.dragStartT, S.dragStartV, nt, nv);
+      }
+
+      renderKfList();
+      debouncedPreview();
+      draw(); return;
+    }
+
+    // 패닝 (빈 곳 드래그)
+    if (S.dragMode === 'pan') {
+      const dx = x - S.panStartX;
+      const dy = y - S.panStartY;
+      const tPerPx = (S.panStartTMax - S.panStartTMin) / pW();
+      const vPerPx = (S.panStartVMax - S.panStartVMin) / pH();
+      S.tMin = S.panStartTMin - dx * tPerPx;
+      S.tMax = S.panStartTMax - dx * tPerPx;
+      S.vMinOverride = S.panStartVMin + dy * vPerPx;
+      S.vMaxOverride = S.panStartVMax + dy * vPerPx;
+      syncScrollbars();
+      draw(); return;
+    }
+  }
+
+  // 호버 커서
+  const prev = S.hoverIdx;
+  S.hoverIdx = hitKf(x, y);
+  if (S.hoverIdx >= 0) {
+    CANVAS.classList.remove('drag');
+    CANVAS.classList.add('hover');
+    CANVAS.style.cursor = 'grab';
+  } else if (hitPH(x, y)) {
+    CANVAS.classList.remove('hover');
+    CANVAS.style.cursor = 'ew-resize';
+  } else if (x >= PAD.left && x <= PAD.left + pW() && y >= PAD.top && y <= PAD.top + pH()) {
+    CANVAS.classList.remove('hover');
+    CANVAS.style.cursor = (e.ctrlKey || e.metaKey) ? 'copy' : 'grab';
+  } else {
+    CANVAS.classList.remove('hover');
+    CANVAS.style.cursor = 'default';
+  }
+  if (S.hoverIdx !== prev) draw();
+}
+
+function onMU(e) {
+  if (!S.dragging) return;
+  if (S.dragMode === 'kf') {
+    KF.sort((a, b) => a.t - b.t);
+    renderKfList();
+    updatePreview();
+  }
+  S.dragging = false; S.dragMode = 'none'; S.dragIdx = -1;
+  CANVAS.classList.remove('drag');
+  CANVAS.style.cursor = 'grab';
+  draw();
+}
+
+function onML() {
+  S.hoverIdx = -1;
+  if (!S.dragging) draw();
+}
+
+function onDbl(e) {
+  const { x, y } = mPos(e);
+  if (hitKf(x, y) >= 0) return;
+  if (x < PAD.left || x > PAD.left + pW()) return;
+  if (y < PAD.top  || y > PAD.top  + pH()) return;
+
+  const nt = Math.round(xToT(x) * 100) / 100;
+  const nv = Math.round(yToV(y));
+  const dur = +document.getElementById('out-dur').value || 4;
+  if (nt < 0 || nt > dur) return;
+
+  KF.push({ t: nt, v: nv, ease: 'out_expo', pause: 0 });
+  KF.sort((a, b) => a.t - b.t);
+  bumpVersion();
+  renderKfList();
+  updatePreview();
+  showToast(`키프레임 추가: t=${nt}s, v=${nv}`, 'ok');
+}
+
+function onRC(e) {
+  e.preventDefault();
+  const { x, y } = mPos(e);
+  const idx = hitKf(x, y);
+  if (idx < 0) return;
+  S.ctxIdx = idx;
+  showCtx(e.clientX, e.clientY);
+}
+
+function onWheel(e) {
+  e.preventDefault();
+  const { x, y } = mPos(e);
+  const zoomIn = e.deltaY < 0;
+  const factor = zoomIn ? 0.85 : 1.18;
+
+  // Shift 누르면 Y축만 줄, 기본은 X축 + Y축 동시
+  const zoomX = !e.shiftKey;
+  const zoomY = true;
+
+  // X축 (time) 줌
+  if (zoomX) {
+    const tAt = xToT(x);
+    S.tMin = tAt - (tAt - S.tMin) * factor;
+    S.tMax = tAt + (S.tMax - tAt) * factor;
+    S.tMin = Math.max(-1, S.tMin);
+  }
+
+  // Y축 (value) 줌
+  if (zoomY) {
+    const { vMin, vMax } = vRange();
+    const vAt = yToV(y);
+    const newVMin = vAt - (vAt - vMin) * factor;
+    const newVMax = vAt + (vMax - vAt) * factor;
+    S.vMinOverride = newVMin;
+    S.vMaxOverride = newVMax;
+  }
+
+  syncScrollbars();
+  draw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 그리기
+// ═══════════════════════════════════════════════════════════════
+function draw() {
+  if (!CTX) return;
+  const W = cW(), H = cH();
+  const { vMin, vMax } = vRange();
+  const c = CTX;
+
+  c.clearRect(0, 0, W, H);
+
+  // 배경
+  c.fillStyle = '#0d0f1a';
+  c.fillRect(0, 0, W, H);
+  c.fillStyle = '#161929';
+  c.fillRect(PAD.left, PAD.top, pW(), pH());
+
+  // 수평 그리드
+  const vsteps = 5;
+  for (let i = 0; i <= vsteps; i++) {
+    const v = vMin + (vMax - vMin) * i / vsteps;
+    const y = vToY(v);
+    c.strokeStyle = '#1e2235'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(PAD.left, y); c.lineTo(PAD.left + pW(), y); c.stroke();
+    c.fillStyle = '#4a5080'; c.font = '10px Inter,sans-serif'; c.textAlign = 'right';
+    c.fillText(fmtNum(v), PAD.left - 5, y + 3.5);
+  }
+
+  // 수직 그리드
+  const dur = S.tMax - S.tMin;
+  const tStep = niceStep(dur / 6);
+  const tStart = Math.ceil(S.tMin / tStep) * tStep;
+  for (let t = tStart; t <= S.tMax + 0.001; t += tStep) {
+    const x = tToX(t);
+    c.strokeStyle = '#1e2235'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x, PAD.top); c.lineTo(x, PAD.top + pH()); c.stroke();
+    c.fillStyle = '#4a5080'; c.font = '10px Inter,sans-serif'; c.textAlign = 'center';
+    c.fillText(t.toFixed(1) + 's', x, PAD.top + pH() + 14);
+  }
+
+  // 커브
+  if (prvPts.length > 1) {
+    c.beginPath(); c.strokeStyle = '#6c63ff'; c.lineWidth = 2.5; c.lineJoin = 'round';
+    let first = true;
+    for (const pt of prvPts) {
+      const x = tToX(pt.t), y = vToY(pt.v);
+      if (x < PAD.left - 2 || x > PAD.left + pW() + 2) { first = true; continue; }
+      first ? (c.moveTo(x, y), first = false) : c.lineTo(x, y);
+    }
+    c.stroke();
+
+    // 그라데이션 채우기
+    const grad = c.createLinearGradient(0, PAD.top, 0, PAD.top + pH());
+    grad.addColorStop(0, 'rgba(108,99,255,0.15)');
+    grad.addColorStop(1, 'rgba(108,99,255,0)');
+    c.beginPath(); first = true;
+    for (const pt of prvPts) {
+      const x = tToX(pt.t), y = vToY(pt.v);
+      if (x < PAD.left - 2 || x > PAD.left + pW() + 2) { first = true; continue; }
+      if (first) { c.moveTo(x, PAD.top + pH()); c.lineTo(x, y); first = false; }
+      else c.lineTo(x, y);
+    }
+    if (prvPts.length) {
+      c.lineTo(tToX(prvPts[prvPts.length - 1].t), PAD.top + pH());
+      c.closePath(); c.fillStyle = grad; c.fill();
+    }
+  }
+
+  // pause 구간
+  KF.forEach(kf => {
+    if (kf.pause > 0) {
+      const x1 = tToX(kf.t), x2 = tToX(kf.t + kf.pause);
+      c.fillStyle = 'rgba(255,209,102,0.07)';
+      c.fillRect(x1, PAD.top, x2 - x1, pH());
+      c.strokeStyle = 'rgba(255,209,102,0.25)'; c.lineWidth = 1;
+      c.setLineDash([3, 3]);
+      c.beginPath(); c.moveTo(x2, PAD.top); c.lineTo(x2, PAD.top + pH()); c.stroke();
+      c.setLineDash([]);
+    }
+  });
+
+  // 재생헤드
+  const phX = tToX(S.phT);
+  if (phX >= PAD.left && phX <= PAD.left + pW()) {
+    c.strokeStyle = '#ffd166'; c.lineWidth = 1.5;
+    c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(phX, PAD.top); c.lineTo(phX, PAD.top + pH()); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = '#ffd166';
+    c.beginPath(); c.moveTo(phX - 5, PAD.top); c.lineTo(phX + 5, PAD.top); c.lineTo(phX, PAD.top + 9); c.closePath(); c.fill();
+  }
+
+  // 키프레임 포인트
+  KF.forEach((kf, i) => {
+    const x = tToX(kf.t), y = vToY(kf.v);
+    const isHov = S.hoverIdx === i;
+    const isDrg = S.dragging && S.dragIdx === i;
+    const r = isDrg ? 9 : isHov ? 8 : 6;
+
+    // 글로우
+    if (isHov || isDrg) {
+      c.beginPath(); c.arc(x, y, r + 5, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255,101,132,0.18)'; c.fill();
+    }
+
+    // 원
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = isDrg ? '#ff8fa3' : isHov ? '#ff6584' : '#cc3355';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1.5; c.stroke();
+
+    // 번호
+    c.fillStyle = '#fff'; c.font = 'bold 9px Inter,sans-serif'; c.textAlign = 'center';
+    c.fillText(i + 1, x, y + 3.5);
+
+    // 툴팁
+    if (isHov || isDrg) {
+      const label = `t=${kf.t.toFixed(2)}s  v=${fmtNum(kf.v)}`;
+      const tw = c.measureText(label).width + 14;
+      let tx = x + 11, ty = y - 13;
+      if (tx + tw > W - 8) tx = x - tw - 11;
+      if (ty < 8) ty = y + 18;
+      c.fillStyle = 'rgba(22,25,41,0.95)';
+      c.strokeStyle = '#ff6584'; c.lineWidth = 1;
+      rrect(c, tx, ty - 11, tw, 18, 4); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.font = '11px Inter,sans-serif'; c.textAlign = 'left';
+      c.fillText(label, tx + 7, ty + 2);
+    }
+  });
+
+  // 테두리
+  c.strokeStyle = '#2e3456'; c.lineWidth = 1;
+  c.strokeRect(PAD.left, PAD.top, pW(), pH());
+
+  // 축 레이블
+  c.fillStyle = '#4a5080'; c.font = '10px Inter,sans-serif'; c.textAlign = 'center';
+  c.fillText('시간 (초)', PAD.left + pW() / 2, H - 5);
+  c.save(); c.translate(11, PAD.top + pH() / 2); c.rotate(-Math.PI / 2);
+  c.fillText('값', 0, 0); c.restore();
+}
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r); ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r); ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r); ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
+}
+
+function niceStep(rough) {
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(rough) || 1)));
+  const f = rough / mag;
+  return f < 1.5 ? mag : f < 3.5 ? 2 * mag : f < 7.5 ? 5 * mag : 10 * mag;
+}
+
+function fmtNum(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return Math.round(v).toString();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 값 변경 팝업
+// ═══════════════════════════════════════════════════════════════
+// ═══ 버전 관리 (고정 빌드 버전) ═══
+const BUILD_VERSION = '1.1';
+function bumpVersion() { /* 빌드 버전은 수동 관리 */ }
+
+function showValPopup(oldT, oldV, newT, newV) {
+  const pop = document.getElementById('val-popup');
+  const changed = [];
+
+  if (Math.abs(newV - oldV) > 0.5) {
+    document.getElementById('vp-old').textContent = fmtNum(oldV);
+    document.getElementById('vp-new').textContent = fmtNum(newV);
+    document.getElementById('vp-label').textContent = 'v';
+    changed.push('v');
+  } else if (Math.abs(newT - oldT) > 0.005) {
+    document.getElementById('vp-old').textContent = oldT.toFixed(2) + 's';
+    document.getElementById('vp-new').textContent = newT.toFixed(2) + 's';
+    document.getElementById('vp-label').textContent = 't';
+    changed.push('t');
+  }
+
+  if (changed.length === 0) return;
+
+  bumpVersion();
+  pop.classList.add('show');
+  clearTimeout(S.vpTimer);
+  S.vpTimer = setTimeout(() => pop.classList.remove('show'), 1800);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 미리보기
+// ═══════════════════════════════════════════════════════════════
+async function updatePreview() {
+  const cfg = collectCfg();
+  try {
+    const res = await fetch('/api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    prvPts = data.points;
+    const slider = document.getElementById('prv-slider');
+    slider.max = prvPts.length - 1;
+    const cur = Math.min(+slider.value, prvPts.length - 1);
+    setPrvDisplay(cur);
+    draw();
+  } catch (e) { console.error(e); }
+}
+
+const debouncedPreview = debounce(updatePreview, 120);
+
+function setPrvDisplay(idx) {
+  if (!prvPts.length) return;
+  const pt = prvPts[Math.min(idx, prvPts.length - 1)];
+  document.getElementById('prv-num').textContent = pt.text;
+  document.getElementById('prv-time').textContent = pt.t.toFixed(2) + 's';
+  S.phT = pt.t;
+  draw();
+}
+
+function onSlider(val) { setPrvDisplay(+val); }
+
+function syncPlayhead(t) {
+  if (!prvPts.length) return;
+  const fps = +document.getElementById('out-fps').value || 60;
+  const idx = Math.min(Math.round(t * fps), prvPts.length - 1);
+  document.getElementById('prv-slider').value = idx;
+  setPrvDisplay(idx);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 재생
+// ═══════════════════════════════════════════════════════════════
+function togglePlay() {
+  if (playTmr) {
+    clearInterval(playTmr); playTmr = null;
+    document.getElementById('play-btn').textContent = '▶';
+  } else {
+    document.getElementById('play-btn').textContent = '⏸';
+    const sl = document.getElementById('prv-slider');
+    if (+sl.value >= +sl.max) sl.value = 0;
+    playTmr = setInterval(() => {
+      const c = +sl.value;
+      if (c >= +sl.max) { clearInterval(playTmr); playTmr = null; document.getElementById('play-btn').textContent = '▶'; return; }
+      sl.value = c + 1; onSlider(c + 1);
+    }, 1000 / 60);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 키프레임 목록
+// ═══════════════════════════════════════════════════════════════
+function renderKfList() {
+  document.getElementById('kf-list').innerHTML = KF.map((kf, i) => `
+    <div class="kf-item ${S.hoverIdx === i || (S.dragging && S.dragIdx === i) ? 'active' : ''}">
+      <div class="kf-row">
+        <div><div class="kf-col-lbl">시간(초)</div>
+          <input class="kf-inp" type="number" value="${kf.t}" min="0" step="0.1"
+            onchange="setKf(${i},'t',+this.value)"/></div>
+        <div><div class="kf-col-lbl">값</div>
+          <input class="kf-inp" type="number" value="${kf.v}" step="1"
+            onchange="setKf(${i},'v',+this.value)"/></div>
+        <div><div class="kf-col-lbl">멈춤(초)</div>
+          <input class="kf-inp" type="number" value="${kf.pause}" min="0" step="0.1"
+            onchange="setKf(${i},'pause',+this.value)"/></div>
+        <button class="kf-del" onclick="delKf(${i})">×</button>
+      </div>
+      <div class="kf-ease">
+        <select onchange="setKf(${i},'ease',this.value)">
+          ${easings.map(e => `<option value="${e}" ${e===kf.ease?'selected':''}>${easeLabel(e)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('info-kfc').textContent = KF.length;
+}
+
+function setKf(idx, key, val) {
+  const oldV = KF[idx][key];
+  KF[idx][key] = val;
+  if (key === 'v' || key === 't') {
+    showValPopup(
+      key === 't' ? oldV : KF[idx].t,
+      key === 'v' ? oldV : KF[idx].v,
+      KF[idx].t, KF[idx].v
+    );
+  } else {
+    // ease, pause 등 변경 시에도 버전 올림
+    bumpVersion();
+  }
+  if (key === 't') KF.sort((a, b) => a.t - b.t);
+  debouncedPreview();
+  draw();
+}
+
+function addKf() {
+  const last = KF[KF.length - 1];
+  const dur = +document.getElementById('out-dur').value || 4;
+  KF.push({ t: Math.min(last.t + 1.0, dur), v: last.v, ease: 'out_expo', pause: 0 });
+  bumpVersion();
+  renderKfList(); updatePreview(); draw();
+}
+
+function delKf(idx) {
+  if (KF.length <= 2) { showToast('키프레임은 최소 2개 필요합니다.', 'err'); return; }
+  KF.splice(idx, 1);
+  bumpVersion();
+  renderKfList(); updatePreview(); draw();
+}
+
+function onDurChange() {
+  const d = +document.getElementById('out-dur').value || 4;
+  S.tMax = d * 1.1;
+  document.getElementById('info-dur').textContent = d.toFixed(1);
+  updatePreview(); draw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 스냅 / 뷰 리셋
+// ═══════════════════════════════════════════════════════════════
+function toggleSnap() {
+  S.snap = !S.snap;
+  const btn = document.getElementById('snap-btn');
+  btn.textContent = '스냅 ' + (S.snap ? 'ON' : 'OFF');
+  btn.classList.toggle('on', S.snap);
+}
+function resetView() {
+  const dur = +document.getElementById('out-dur').value || 4;
+  S.tMin = 0; S.tMax = dur * 1.1;
+  S.vMinOverride = null; S.vMaxOverride = null;
+  syncScrollbars();
+  draw();
+}
+
+// ═══ 스크롤바 동기 ═══
+function getFullTRange() {
+  const dur = +document.getElementById('out-dur').value || 4;
+  return { fullMin: -0.5, fullMax: dur + 1 };
+}
+function getFullVRange() {
+  let mn = Infinity, mx = -Infinity;
+  KF.forEach(k => { mn = Math.min(mn, k.v); mx = Math.max(mx, k.v); });
+  if (prvPts.length) prvPts.forEach(p => { mn = Math.min(mn, p.v); mx = Math.max(mx, p.v); });
+  if (mn === mx) { mn -= 100; mx += 100; }
+  const pad = (mx - mn) * 0.5;
+  return { fullVMin: mn - pad, fullVMax: mx + pad };
+}
+
+function syncScrollbars() {
+  const { fullMin, fullMax } = getFullTRange();
+  const fullSpan = fullMax - fullMin;
+  const viewSpan = S.tMax - S.tMin;
+  const ratio = (S.tMin - fullMin) / (fullSpan - viewSpan || 1);
+  document.getElementById('scroll-x').value = Math.round(ratio * 1000);
+
+  const { fullVMin, fullVMax } = getFullVRange();
+  const { vMin, vMax } = vRange();
+  const fullVSpan = fullVMax - fullVMin;
+  const viewVSpan = vMax - vMin;
+  const ratioV = (vMin - fullVMin) / (fullVSpan - viewVSpan || 1);
+  document.getElementById('scroll-y').value = Math.round((1 - ratioV) * 1000);
+}
+
+function onScrollX() {
+  const { fullMin, fullMax } = getFullTRange();
+  const fullSpan = fullMax - fullMin;
+  const viewSpan = S.tMax - S.tMin;
+  const ratio = +document.getElementById('scroll-x').value / 1000;
+  S.tMin = fullMin + ratio * (fullSpan - viewSpan);
+  S.tMax = S.tMin + viewSpan;
+  draw();
+}
+
+function onScrollY() {
+  const { fullVMin, fullVMax } = getFullVRange();
+  const { vMin, vMax } = vRange();
+  const fullVSpan = fullVMax - fullVMin;
+  const viewVSpan = vMax - vMin;
+  const ratio = 1 - (+document.getElementById('scroll-y').value / 1000);
+  const newVMin = fullVMin + ratio * (fullVSpan - viewVSpan);
+  S.vMinOverride = newVMin;
+  S.vMaxOverride = newVMin + viewVSpan;
+  draw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 컨텍스트 메뉴
+// ═══════════════════════════════════════════════════════════════
+function showCtx(cx, cy) {
+  const m = document.getElementById('ctx');
+  m.style.left = cx + 'px'; m.style.top = cy + 'px';
+  m.classList.add('show');
+}
+function hideCtx() { document.getElementById('ctx').classList.remove('show'); }
+function ctxEase() { hideCtx(); showEasePop(S.ctxIdx); }
+function ctxPause() {
+  hideCtx();
+  const kf = KF[S.ctxIdx];
+  const val = prompt(`키프레임 ${S.ctxIdx + 1} 멈춤 시간(초):`, kf.pause);
+  if (val === null) return;
+  kf.pause = Math.max(0, parseFloat(val) || 0);
+  renderKfList(); updatePreview(); draw();
+}
+function ctxDel() {
+  hideCtx();
+  if (KF.length <= 2) { showToast('키프레임은 최소 2개 필요합니다.', 'err'); return; }
+  KF.splice(S.ctxIdx, 1);
+  renderKfList(); updatePreview(); draw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 이징 팝업
+// ═══════════════════════════════════════════════════════════════
+function buildEaseGrid() {
+  // 이징 로드 후 호출됨
+}
+function showEasePop(kfIdx) {
+  const pop = document.getElementById('ease-pop');
+  document.getElementById('ease-grid').innerHTML = easings.map(e => `
+    <div class="ease-opt ${KF[kfIdx]?.ease === e ? 'sel' : ''}"
+         onclick="pickEase(${kfIdx},'${e}')">${easeLabel(e)}</div>
+  `).join('');
+  // 해당 키프레임 점 위치 근처에 표시
+  const x = tToX(KF[kfIdx].t);
+  const y = vToY(KF[kfIdx].v);
+  const rect = CANVAS.getBoundingClientRect();
+  let left = rect.left + x + 14;
+  let top  = rect.top  + y - 20;
+  if (left + 220 > window.innerWidth) left = rect.left + x - 230;
+  if (top + 280 > window.innerHeight) top = window.innerHeight - 290;
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  pop.classList.add('show');
+}
+function hideEasePop() { document.getElementById('ease-pop').classList.remove('show'); }
+function pickEase(kfIdx, ease) {
+  KF[kfIdx].ease = ease;
+  hideEasePop(); renderKfList(); updatePreview(); draw();
+  showToast(`이징 변경: ${ease}`, 'ok');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 프리셋
+// ═══════════════════════════════════════════════════════════════
+const PI = { count_up: '📈', stock: '💹', hud_percent: '🎯' };
+function renderPresets(presets) {
+  document.getElementById('preset-grid').innerHTML = presets.map(p => `
+    <button class="preset-btn" onclick='loadPreset(${JSON.stringify(p.config)})'>
+      <span class="pi">${PI[p.name] || '⚡'}</span>${p.label}
+    </button>
+  `).join('');
+}
+function loadPreset(cfg) {
+  KF = cfg.value.keyframes.map(k => ({ t: k.t, v: k.v, ease: k.ease || 'linear', pause: k.pause || 0 }));
+  document.getElementById('out-w').value   = cfg.output.width;
+  document.getElementById('out-h').value   = cfg.output.height;
+  document.getElementById('out-fps').value = cfg.output.fps;
+  document.getElementById('out-dur').value = cfg.output.duration;
+  document.getElementById('fmt-th').value  = cfg.value.format?.thousands ?? ',';
+  document.getElementById('fmt-pre').value = cfg.value.format?.prefix ?? '';
+  document.getElementById('fmt-suf').value = cfg.value.format?.suffix ?? '';
+  document.getElementById('fmt-dec').value = cfg.value.format?.decimals ?? 0;
+  document.getElementById('jitter').value  = cfg.value.jitter?.amount ?? 0;
+  if (cfg.style) {
+    document.getElementById('st-size').value    = cfg.style.size ?? 200;
+    const col = cfg.style.color ?? '#FFFFFF';
+    document.getElementById('st-col').value     = col.substring(0, 7);
+    document.getElementById('st-col-hex').value = col;
+    document.getElementById('st-align').value   = cfg.style.align ?? 'center';
+    if (cfg.style.position) {
+      document.getElementById('st-px').value = cfg.style.position[0];
+      document.getElementById('st-py').value = cfg.style.position[1];
+    }
+  }
+  S.tMax = cfg.output.duration * 1.1;
+  document.getElementById('info-dur').textContent = cfg.output.duration.toFixed(1);
+  renderKfList(); updatePreview();
+  showToast('프리셋 로드 완료!', 'ok');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 설정 수집
+// ═══════════════════════════════════════════════════════════════
+function collectCfg() {
+  const bgSel = document.getElementById('out-bg').value;
+  let bgColor = null;
+  if (bgSel === 'custom') bgColor = document.getElementById('out-bg-col').value;
+  else if (bgSel) bgColor = bgSel;
+  return {
+    output: {
+      path: 'out/output.mov',
+      format: document.getElementById('render-fmt').value,
+      width:  +document.getElementById('out-w').value,
+      height: +document.getElementById('out-h').value,
+      fps:    +document.getElementById('out-fps').value,
+      duration: +document.getElementById('out-dur').value,
+      bg_color: bgColor,
+    },
+    value: {
+      keyframes: KF.map(k => ({ t: k.t, v: k.v, ease: k.ease, pause: k.pause })),
+      jitter: { amount: +document.getElementById('jitter').value, freq: 30 },
+      format: {
+        thousands: document.getElementById('fmt-th').value,
+        prefix:    document.getElementById('fmt-pre').value,
+        suffix:    document.getElementById('fmt-suf').value,
+        decimals:  +document.getElementById('fmt-dec').value,
+      },
+    },
+    style: {
+      font: 'fonts/Inter-Bold.ttf',
+      size:  +document.getElementById('st-size').value,
+      color: document.getElementById('st-col-hex').value || '#FFFFFF',
+      align: document.getElementById('st-align').value,
+      position: [+document.getElementById('st-px').value, +document.getElementById('st-py').value],
+      position_mode: 'ratio',
+    },
+    effects: {
+      glow:  { enabled: document.getElementById('fx-glow').checked,  radius: +document.getElementById('fx-glow-r').value, intensity: +document.getElementById('fx-glow-i').value },
+      shake: { enabled: document.getElementById('fx-shake').checked, amount: +document.getElementById('fx-shake-a').value, freq: +document.getElementById('fx-shake-f').value },
+      blur:  { enabled: document.getElementById('fx-blur').checked,  radius: +document.getElementById('fx-blur-r').value },
+    },
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 렌더링
+// ═══════════════════════════════════════════════════════════════
+async function startRender() {
+  const cfg = collectCfg();
+  const btn = document.getElementById('render-btn');
+  btn.disabled = true; btn.textContent = '렌더링 중...';
+  document.getElementById('prog-wrap').classList.add('vis');
+  document.getElementById('dl-btn').classList.remove('vis');
+  document.getElementById('prog-fill').style.width = '0%';
+  document.getElementById('prog-txt').textContent = '시작 중...';
+  try {
+    const res = await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    const { job_id, error } = await res.json();
+    if (error) throw new Error(error);
+    const poll = setInterval(async () => {
+      const r2 = await fetch(`/api/render/${job_id}/status`);
+      const job = await r2.json();
+      const pct = job.total > 0 ? job.progress / job.total * 100 : 0;
+      document.getElementById('prog-fill').style.width = pct.toFixed(1) + '%';
+      const fps2 = job.elapsed > 0 ? (job.progress / job.elapsed).toFixed(0) : 0;
+      const eta  = (job.total - job.progress) / Math.max(fps2, 1);
+      document.getElementById('prog-txt').textContent = `${pct.toFixed(1)}% · ${job.progress}/${job.total}f · ${fps2}fps · ETA ${eta.toFixed(1)}s`;
+      if (job.status === 'done') {
+        clearInterval(poll);
+        showToast('렌더링 완료!', 'ok');
+        const dl = document.getElementById('dl-btn');
+        dl.href = `/api/render/${job_id}/download`; dl.classList.add('vis');
+        btn.disabled = false; btn.textContent = '▶ 렌더링 시작';
+      } else if (job.status === 'error') {
+        clearInterval(poll);
+        showToast('오류: ' + job.error, 'err');
+        btn.disabled = false; btn.textContent = '▶ 렌더링 시작';
+      }
+    }, 500);
+  } catch (e) {
+    showToast('렌더링 실패: ' + e.message, 'err');
+    btn.disabled = false; btn.textContent = '▶ 렌더링 시작';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 유틸
+// ═══════════════════════════════════════════════════════════════
+function togglePanel(h) { h.classList.toggle('collapsed'); h.nextElementSibling.classList.toggle('hidden'); }
+function toggleFx(n, on) { document.getElementById(`fx-${n}-o`).style.display = on ? 'block' : 'none'; }
+function onBgChange(sel) { document.getElementById('out-bg-col').style.display = sel.value === 'custom' ? 'inline-block' : 'none'; }
+function syncCol(v) { if (/^#[0-9A-Fa-f]{6}$/.test(v)) document.getElementById('st-col').value = v; }
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => { t.className = 'toast'; }, 2800);
+}
+function debounce(fn, ms) {
+  let tmr;
+  return (...args) => { clearTimeout(tmr); tmr = setTimeout(() => fn(...args), ms); };
+}
+
+init();
+</script>
+</body>
+</html>

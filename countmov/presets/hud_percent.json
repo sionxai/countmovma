@@ -1,0 +1,34 @@
+{
+  "output": {
+    "path": "out/hud_percent.mov",
+    "format": "prores4444",
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "duration": 4.0
+  },
+  "value": {
+    "keyframes": [
+      { "t": 0.0, "v": 0,   "ease": "out_expo" },
+      { "t": 1.5, "v": 47,  "ease": "in_out_cubic", "pause": 0.4 },
+      { "t": 1.9, "v": 72,  "ease": "out_quad", "pause": 0.2 },
+      { "t": 2.1, "v": 100, "ease": "out_expo" },
+      { "t": 4.0, "v": 100, "ease": "linear" }
+    ],
+    "jitter": { "amount": 0, "freq": 30 },
+    "format": { "thousands": "", "prefix": "", "suffix": "%" }
+  },
+  "style": {
+    "font": "fonts/Inter-Bold.ttf",
+    "size": 280,
+    "color": "#FFFFFF",
+    "align": "center",
+    "position": [0.5, 0.5],
+    "position_mode": "ratio"
+  },
+  "effects": {
+    "glow": { "enabled": false, "radius": 0, "intensity": 0 },
+    "shake": { "enabled": false, "amount": 0, "freq": 10 },
+    "blur":  { "enabled": false, "radius": 0 }
+  }
+}
